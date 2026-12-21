@@ -232,6 +232,14 @@ No CAPTCHA. Three quiet layers instead:
 3. Rate limiting, five per IP per hour (for each form), counted in the database. The
    count is taken before the insert, so a flood can't fill the table with the
    rows it was rejected for.
+4. A signed form token on the newsletter form. The page fetches one from
+   `GET /api/subscribe` once someone scrolls, taps or types, and sends it back
+   with the email. A sign-up whose token is missing, forged, under 2.5 seconds
+   old or over a day old is flagged. This stops bots that post email addresses
+   straight to the endpoint, and with them the alerts and the welcome emails
+   sent to strangers. The key is `SIGNUP_SECRET`, or `ADMIN_PASSWORD` if that
+   isn't set. A sign-up sent without JavaScript has no token, so it is stored
+   flagged, and you can find it in /admin.
 
 Anything caught gets the ordinary thank-you page, so a bot learns nothing —
 but it is **stored with `spam = true` rather than thrown away**, and never

@@ -436,6 +436,35 @@
     var subscribeButton = subscribe.querySelector('button');
     var SIMPLE_EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
+    /* The server only welcomes a sign-up that carries a token it signed a
+       few seconds earlier; it is asked for once someone touches the page. */
+    var token = null;
+    var tokenAt = 0;
+    var getToken = function () {
+      if (!token || Date.now() - tokenAt > 12 * 60 * 60 * 1000) {
+        tokenAt = Date.now();
+        token = fetch(subscribe.action, { headers: { 'Accept': 'application/json' }, cache: 'no-store' })
+          .then(function (response) { return response.json(); })
+          .then(function (body) { return body.token || ''; })
+          .catch(function () { token = null; return ''; });
+      }
+      return token;
+    };
+    var warm = function () {
+      getToken();
+      ['pointerdown', 'keydown', 'touchstart', 'focusin', 'scroll'].forEach(function (name) {
+        window.removeEventListener(name, warm, true);
+      });
+    };
+    ['pointerdown', 'keydown', 'touchstart', 'focusin', 'scroll'].forEach(function (name) {
+      window.addEventListener(name, warm, { capture: true, passive: true });
+    });
+    // A token younger than the server's minimum age is waited out, not refused.
+    var settle = function (value) {
+      var wait = Math.max(0, 3000 - (Date.now() - tokenAt));
+      return new Promise(function (resolve) { setTimeout(function () { resolve(value); }, wait); });
+    };
+
     subscribe.addEventListener('submit', function (event) {
       event.preventDefault();
       var values = {};
@@ -450,11 +479,16 @@
       subscribeButton.disabled = true;
       status.textContent = '';
 
-      fetch(subscribe.action, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
-        body: JSON.stringify(values)
-      })
+      getToken()
+        .then(settle)
+        .then(function (formToken) {
+          values.form_token = formToken;
+          return fetch(subscribe.action, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+            body: JSON.stringify(values)
+          });
+        })
         .then(function (response) {
           return response.json().catch(function () { return {}; }).then(function (body) {
             if (response.ok && body.ok) {
